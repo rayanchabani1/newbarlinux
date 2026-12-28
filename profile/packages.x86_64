@@ -37,8 +37,6 @@ accountsservice
 # 31-40: المتاجر ومديرو الحزم
 pacman-contrib
 flatpak
-snapd
-appimagelauncher
 discover
 gnome-software
 packagekit
@@ -84,7 +82,7 @@ fd
 
 # 71-80: البرمجة والتطوير
 git
-gh
+github-cli
 python
 python-pip
 nodejs
@@ -110,7 +108,6 @@ ristretto
 btop
 htop
 fastfetch
-neofetch
 gparted
 smartmontools
 nmap

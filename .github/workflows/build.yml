@@ -29,8 +29,9 @@ jobs:
       - name: Prepare NEWBARLINUX profile
         run: |
           cp -r /usr/share/archiso/configs/releng /tmp/archprofile
-          cp profile/packages.x86_64 /tmp/archprofile/packages.x86_64
-          cp -r profile/airootfs/* /tmp/archprofile/airootfs/
+          cat profile/packages.x86_64 >> /tmp/archprofile/packages.x86_64
+          sort -u /tmp/archprofile/packages.x86_64 -o /tmp/archprofile/packages.x86_64
+          cp -rT profile/airootfs /tmp/archprofile/airootfs
 
           mkdir -p /tmp/archprofile/airootfs/etc/systemd/system/multi-user.target.wants
           ln -sf /usr/lib/systemd/system/NetworkManager.service \

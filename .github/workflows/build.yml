@@ -24,7 +24,7 @@ jobs:
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm archiso base-devel
+          pacman -Syu --noconfirm archiso base-devel jq
 
       - name: Prepare NEWBARLINUX profile
         run: |
@@ -33,27 +33,62 @@ jobs:
           sort -u /tmp/archprofile/packages.x86_64 -o /tmp/archprofile/packages.x86_64
           cp -rT profile/airootfs /tmp/archprofile/airootfs
 
+          # صلاحيات السكربتات والأدوات
+          chmod +x /tmp/archprofile/airootfs/usr/local/bin/newbar-installer-gui 2>/dev/null || true
+          chmod +x /tmp/archprofile/airootfs/usr/local/bin/newbar-updater 2>/dev/null || true
+          chmod +x /tmp/archprofile/airootfs/root/customize_airootfs.sh 2>/dev/null || true
+
+          # تفعيل الخدمات الأساسية
           mkdir -p /tmp/archprofile/airootfs/etc/systemd/system/multi-user.target.wants
           ln -sf /usr/lib/systemd/system/NetworkManager.service \
             /tmp/archprofile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
           ln -sf /usr/lib/systemd/system/lightdm.service \
             /tmp/archprofile/airootfs/etc/systemd/system/display-manager.service
 
+          # جلسة LXQt الافتراضية في LightDM
+          mkdir -p /tmp/archprofile/airootfs/etc/lightdm/lightdm.conf.d
+          cat > /tmp/archprofile/airootfs/etc/lightdm/lightdm.conf.d/50-newbar.conf <<'EOF'
+          [Seat:*]
+          user-session=lxqt
+          EOF
+
+          # هوية ISO
           sed -i 's/iso_name="archlinux"/iso_name="newbarlinux"/g' /tmp/archprofile/profiledef.sh
           sed -i 's/iso_label="ARCH_.*/iso_label="NEWBAR_OS"/g' /tmp/archprofile/profiledef.sh
+
+          # تشغيل customize_airootfs.sh إن وُجد (لضمان إنشاء المستخدم newbar والملفات)
+          if [ -x /tmp/archprofile/airootfs/root/customize_airootfs.sh ]; then
+            arch-chroot /tmp/archprofile/airootfs /root/customize_airootfs.sh || true
+          fi
 
       - name: Build ISO
         run: |
           mkarchiso -v -w /tmp/work -o /tmp/out /tmp/archprofile
 
+      - name: Generate version.json metadata
+        run: |
+          ISO_FILE=$(basename "$(ls /tmp/out/*.iso | head -n 1)")
+          TAG_NAME="${GITHUB_REF_NAME:-1.5}"
+          cat > /tmp/out/version.json <<EOF
+          {
+            "version": "${TAG_NAME}",
+            "iso_name": "${ISO_FILE}",
+            "iso_url": "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/${ISO_FILE}"
+          }
+          EOF
+
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
           name: newbarlinux-iso
-          path: /tmp/out/*.iso
+          path: |
+            /tmp/out/*.iso
+            /tmp/out/version.json
 
       - name: Publish to GitHub Releases on tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: /tmp/out/*.iso
+          files: |
+            /tmp/out/*.iso
+            /tmp/out/version.json

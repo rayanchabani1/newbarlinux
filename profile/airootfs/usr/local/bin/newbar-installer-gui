@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[ "$(id -u)" -eq 0 ] || { echo "شغّل كـ root"; exit 1; }
+
+BOOT_SRC=$(findmnt -n -o SOURCE /run/archiso/bootmnt 2>/dev/null | sed 's/[0-9]*$//' || true)
+
+DISK_ROWS=()
+while read -r name size model; do
+  [ "$name" = "$BOOT_SRC" ] && continue
+  DISK_ROWS+=(FALSE "$name" "$size" "${model:-Disk}")
+done < <(lsblk -dpno NAME,SIZE,MODEL,TYPE | awk '$4=="disk"{print $1, $2, $3}')
+
+[ "${#DISK_ROWS[@]}" -gt 0 ] || { yad --error --text="لم يتم العثور على قرص داخلي للتثبيت"; exit 1; }
+
+SEL=$(yad --list --radiolist --width=620 --height=360 \
+  --title="NEWBARLINUX 1.5 Installer" \
+  --text="اختر القرص الذي سيتم تثبيت النظام عليه:" \
+  --column="اختيار" --column="القرص" --column="الحجم" --column="النوع" \
+  "${DISK_ROWS[@]}" \
+  --button="التالي:0" --button="إلغاء:1")
+
+DISK=$(echo "$SEL" | cut -d'|' -f2)
+[ -n "$DISK" ] || exit 0
+
+OPTS=$(yad --form --width=460 \
+  --title="إعدادات التثبيت" \
+  --field="الواجهة الافتراضية:CB" "lxqt!xfce" \
+  --field="إنشاء Swap (2GB):CHK" "TRUE" \
+  --field="اسم المستخدم:ENTRY" "newbar" \
+  --button="تثبيت الآن:0" --button="إلغاء:1")
+
+SESSION=$(echo "$OPTS" | cut -d'|' -f1)
+USE_SWAP=$(echo "$OPTS" | cut -d'|' -f2)
+USERNAME=$(echo "$OPTS" | cut -d'|' -f3)
+
+yad --question --width=420 --title="تأكيد المسح" \
+  --text="سيتم مسح جميع البيانات على <b>$DISK</b> وتثبيت <b>NEWBARLINUX 1.5 ($SESSION)</b>. هل أنت متأكد؟" \
+  --button="نعم، امسح وثبّت:0" --button="إلغاء:1"
+
+(
+  echo "10"; echo "# تهيئة القرص $DISK..."
+  wipefs -af "$DISK" >/dev/null
+  mkdir -p /mnt/target
+
+  if [ -d /sys/firmware/efi/efivars ]; then
+    parted -s "$DISK" mklabel gpt \
+      mkpart ESP fat32 1MiB 513MiB set 1 esp on \
+      mkpart primary ext4 513MiB 100%
+    mkfs.fat -F32 "${DISK}1" >/dev/null
+    mkfs.ext4 -F "${DISK}2" >/dev/null
+    mount "${DISK}2" /mnt/target
+    mkdir -p /mnt/target/boot/efi
+    mount "${DISK}1" /mnt/target/boot/efi
+  else
+    parted -s "$DISK" mklabel msdos mkpart primary ext4 1MiB 100%
+    mkfs.ext4 -F "${DISK}1" >/dev/null
+    mount "${DISK}1" /mnt/target
+  fi
+
+  echo "40"; echo "# نسخ ملفات النظام..."
+  rsync -aHAX --exclude={"/dev/*","/proc/*","/sys/*","/tmp/*","/run/*","/mnt/*","/media/*","/boot/efi/*"} / /mnt/target
+
+  if [ "$USE_SWAP" = "TRUE" ]; then
+    echo "65"; echo "# إنشاء ملف Swap 2GB..."
+    fallocate -l 2G /mnt/target/swapfile
+    chmod 600 /mnt/target/swapfile
+    mkswap /mnt/target/swapfile >/dev/null
+  fi
+
+  genfstab -U /mnt/target > /mnt/target/etc/fstab
+  [ "$USE_SWAP" = "TRUE" ] && echo "/swapfile none swap defaults 0 0" >> /mnt/target/etc/fstab
+
+  mkdir -p /mnt/target/etc/lightdm/lightdm.conf.d
+  cat > /mnt/target/etc/lightdm/lightdm.conf.d/50-newbar.conf <<EOF
+[Seat:*]
+user-session=${SESSION}
+EOF
+
+  echo "80"; echo "# تثبيت GRUB وتفعيل الخدمات..."
+  for d in dev proc sys run; do mount --bind "/$d" "/mnt/target/$d"; done
+  if [ -d /sys/firmware/efi/efivars ]; then
+    chroot /mnt/target grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=NEWBARLINUX >/dev/null
+  else
+    chroot /mnt/target grub-install --target=i386-pc "$DISK" >/dev/null
+  fi
+  chroot /mnt/target grub-mkconfig -o /boot/grub/grub.cfg >/dev/null
+  chroot /mnt/target systemctl enable NetworkManager lightdm >/dev/null
+
+  echo "100"; echo "# اكتمل التثبيت!"
+) | yad --progress --auto-close --width=450 --title="جاري تثبيت NEWBARLINUX 1.5"
+
+yad --info --width=380 --title="تم بنجاح" \
+  --text="اكتمل تثبيت NEWBARLINUX 1.5 على $DISK بواجهة $SESSION. يمكنك إعادة التشغيل الآن."

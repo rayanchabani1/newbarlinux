@@ -1,6 +1,6 @@
 NAME="NEWBARLINUX"
-PRETTY_NAME="NEWBARLINUX 1.0"
+PRETTY_NAME="NEWBARLINUX 1.5"
 ID=newbarlinux
-ID_LIKE=arch
+ID_LIKE=linux
 BUILD_ID=rolling
 HOME_URL="https://github.com/rayanchabani1/newbarlinux"

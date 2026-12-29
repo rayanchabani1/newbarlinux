@@ -2,6 +2,7 @@
 base
 base-devel
 linux
+linux-lts
 linux-firmware
 linux-headers
 mkinitcpio
@@ -9,6 +10,9 @@ mkinitcpio-archiso
 grub
 efibootmgr
 sudo
+parted
+dosfstools
+e2fsprogs
 
 # 11-20: الشبكة والاتصال
 networkmanager
@@ -22,9 +26,13 @@ wget
 aria2
 rsync
 
-# 21-30: الواجهة الرسومية والدخول
+# 21-30: الواجهات الرسومية والدخول (LXQt + XFCE + GUI Installer)
 xorg-server
 xorg-xinit
+xf86-input-libinput
+yad
+lxqt
+breeze-icons
 xfce4
 xfce4-goodies
 lightdm
@@ -44,7 +52,7 @@ fwupd
 archinstall
 reflector
 
-# 41-50: المتصفحات
+# 41-50: المتصفحات والتحميل
 firefox
 chromium
 epiphany

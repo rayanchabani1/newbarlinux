@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+API_URL="https://api.github.com/repos/rayanchabani1/newbarlinux/releases/latest"
+LOCAL_VER=$(awk -F= '/^IMAGE_VERSION=/{gsub(/"/,"",$2); print $2}' /etc/os-release 2>/dev/null || echo "1.0")
+
+JSON=$(curl -fsSL "$API_URL") || { echo "تعذر الوصول إلى GitHub Releases لمستودع newbarlinux"; exit 1; }
+TAG=$(echo "$JSON" | jq -r '.tag_name // empty')
+ISO_URL=$(echo "$JSON" | jq -r '.assets[]? | select(.name | endswith(".iso")) | .browser_download_url' | head -n 1)
+
+echo "الإصدار الحالي: $LOCAL_VER"
+echo "أحدث إصدار في المستودع: ${TAG:-غير متوفر}"
+
+if [ -n "$ISO_URL" ]; then
+  echo "رابط أحدث ISO: $ISO_URL"
+else
+  echo "لا يوجد ملف ISO مرفوع في أحدث Release بعد."
+fi
